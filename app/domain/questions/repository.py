@@ -1,7 +1,7 @@
 import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app.domain.questions.models import Question, Answer
+from app.domain.questions.models import Question
 from app.domain.quiz.repository import quiz_repository
 from app.domain.questions.schemas import CreateQuestion
 
@@ -33,29 +33,5 @@ class QuestionRepository:
         result = await db.execute(query)
         return result.scalars().all()
 
-class AnswerRepository:
-    async def create_answer(self, db: AsyncSession, answer_data) -> Answer:
-        answer = Answer(
-            question_id=answer_data.question_id,
-            student_id=answer_data.student_id,
-            answer=answer_data.answer,
-            time_answered=answer_data.time_answered,
-            is_correct=answer_data.is_correct
-        )
-        db.add(answer)
-        await db.commit()
-        await db.refresh(answer)
-        return answer
-
-    async def get_answers_for_deck_card(self, db: AsyncSession, deck_card_id: uuid.UUID, student_id: uuid.UUID) -> list[Answer]:
-        # Mengambil semua jawaban untuk pertanyaan yang terkait dengan deck_card_id ini
-        # dan untuk student_id tertentu
-        query = select(Answer).join(Question).where(
-            Question.deck_card_id == deck_card_id,
-            Answer.student_id == student_id
-        ).order_by(Answer.created_at.desc()) # Urutkan dari yang terbaru
-        result = await db.execute(query)
-        return result.scalars().all()
 
 question_repository = QuestionRepository()
-answer_repository = AnswerRepository()

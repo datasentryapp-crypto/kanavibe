@@ -33,6 +33,8 @@ from app.domain.materials.models import Material
 from app.domain.students.models import Student
 from app.domain.decks.models import Deck, DeckCard
 from app.domain.questions.models import Question, Answer, Quiz
+from app.domain.answers.models import Answer
+from app.domain.user_progress.models import UserProgress
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,

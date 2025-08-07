@@ -8,11 +8,10 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.domain.questions.models import Question, Answer
 from app.domain.questions.schemas import CreateQuestion
-from app.domain.questions.repository import question_repository, answer_repository
+from app.domain.questions.repository import question_repository
 from app.domain.quiz.repository import quiz_repository
 from app.core.config import settings
 from app.domain.decks.repository import deck_repository
-from app.utils.question_utils import is_answer_correct
 from langchain_google_genai import ChatGoogleGenerativeAI  # Import Langchain Gemini
 
 
@@ -41,17 +40,8 @@ class QuestionService:
             model=settings.EMBEDDING_MODEL2
         )
 
-        prompt = (
-            f"Buatlah 1 soal pilihan ganda dari materi berikut. "
-            f"Tingkat kesulitan soal: {difficulty}. "
-            "Soal harus memiliki satu jawaban benar dan 3 pilihan lain sebagai opsi. "
-            "Format output:\n"
-            "Q: [Pertanyaan]\n"
-            "A: [Jawaban benar]\n"
-            "O: [Pilihan 1]; [Pilihan 2]; [Pilihan 3]; [Pilihan 4]\n"
-            "Pisahkan setiap soal dengan baris kosong.\n\n"
-            f"Materi:\n{deck_card_content}"
-        )
+        # Refined prompt for better question generation
+        prompt = self._build_question_generation_prompt(deck_card_content, difficulty)
 
         generated_text = ""
         try:
@@ -94,6 +84,63 @@ class QuestionService:
             print(f"Error saving question to DB: {e}. Data: {question_data.dict()}")
             return None
 
+    def _build_question_generation_prompt(self, content: str, difficulty: str) -> str:
+        """Build a refined prompt for question generation based on difficulty level."""
+        
+        difficulty_guidelines = {
+            "easy": {
+                "description": "Soal mudah yang menguji pemahaman dasar dan ingatan fakta",
+                "keywords": "definisi, identifikasi, sebutkan, apa yang dimaksud",
+                "cognitive_level": "mengingat dan memahami konsep dasar"
+            },
+            "medium": {
+                "description": "Soal sedang yang menguji penerapan konsep dan analisis",
+                "keywords": "bagaimana, mengapa, bandingkan, jelaskan hubungan",
+                "cognitive_level": "menerapkan dan menganalisis konsep"
+            },
+            "hard": {
+                "description": "Soal sulit yang menguji evaluasi dan sintesis pengetahuan",
+                "keywords": "evaluasi, kritik, ciptakan solusi, prediksi",
+                "cognitive_level": "mengevaluasi dan mencipta solusi baru"
+            }
+        }
+        
+        guide = difficulty_guidelines.get(difficulty, difficulty_guidelines["medium"])
+        
+        return f"""
+Anda adalah seorang ahli pendidikan yang bertugas membuat soal berkualitas tinggi untuk pembelajaran adaptif.
+
+KONTEKS PEMBELAJARAN:
+- Tingkat kesulitan: {difficulty.upper()} ({guide['description']})
+- Fokus kognitif: {guide['cognitive_level']}
+- Kata kunci yang diharapkan: {guide['keywords']}
+
+INSTRUKSI PEMBUATAN SOAL:
+1. Buat TEPAT 1 soal pilihan ganda yang menguji {guide['cognitive_level']}
+2. Soal harus relevan dengan materi dan sesuai tingkat kesulitan {difficulty}
+3. Gunakan bahasa yang jelas, tidak ambigu, dan sesuai konteks pendidikan
+4. Jawaban benar harus definitif dan dapat diverifikasi dari materi
+5. Pilihan salah (distractor) harus masuk akal tapi jelas salah
+6. Hindari pertanyaan yang terlalu literal atau hanya menguji hafalan kecuali untuk level "easy"
+
+FORMAT OUTPUT (WAJIB DIIKUTI):
+Q: [Pertanyaan yang jelas dan spesifik]
+A: [Jawaban benar yang tepat]
+O: [Pilihan 1]; [Pilihan 2]; [Pilihan 3]; [Pilihan 4]
+
+CATATAN PENTING:
+- Jawaban benar HARUS ada dalam daftar pilihan
+- Semua pilihan harus memiliki panjang yang relatif sama
+- Hindari penggunaan "semua benar" atau "tidak ada yang benar"
+- Pastikan hanya ada SATU jawaban yang benar
+
+MATERI PEMBELAJARAN:
+---
+{content}
+---
+
+Buatlah soal sekarang:"""
+
     async def get_question_by_id(self, db: AsyncSession, question_id: uuid.UUID) -> Question | None:
         return await question_repository.get_question_by_id(db, question_id)
 
@@ -102,24 +149,8 @@ class QuestionService:
         """
         return await question_repository.get_all_questions(db, quiz_id, skip, limit)
 
-    async def get_question_by_id(self, db: AsyncSession, question_id: uuid.UUID, student_id: uuid.UUID) -> Question | None:
-        """        Mengambil pertanyaan berdasarkan ID dan ID siswa.
-        """
-        return await question_repository.get_question_by_id(db, question_id, student_id)
 
 
-class AnswerService:
-    async def create_answer(self, db: AsyncSession, question_id: uuid.UUID, student_id: uuid.UUID, answer: str) -> Answer:
-        is_correct = is_answer_correct(await question_repository.get_question_by_id(db, question_id), answer)
-        answer_data = {
-            "question_id": question_id,
-            "student_id": student_id,
-            "answer": answer,
-            "time_answered": datetime.now(),
-            "is_correct": is_correct
-        }
-        return await answer_repository.create_answer(db, answer_data)
 
 
 question_service = QuestionService()
-answer_service = AnswerService()

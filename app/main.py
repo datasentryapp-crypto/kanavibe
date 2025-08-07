@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.api import auth, material, student, decks, question, quiz
+from app.api import auth, material, student, decks, question, quiz, answers, user_progress
 from app.core.database import init_pgvector_extension, engine
 
 def create_app() -> FastAPI:
@@ -25,6 +25,8 @@ def create_app() -> FastAPI:
     app.include_router(decks.router, prefix="/api/v1/decks", tags=["Decks"])
     app.include_router(question.router, prefix="/api/v1/questions", tags=["Questions"])
     app.include_router(quiz.router, prefix="/api/v1/quizzes", tags=["Quizzes"])
+    app.include_router(answers.router, prefix="/api/v1/answers", tags=["Answers"])
+    app.include_router(user_progress.router, prefix="/api/v1/progress", tags=["User Progress"])
 
     # On Startup Events
     @app.on_event("startup")
